@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyberbullying Shield</title>
+    <!-- 1. Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. Load jsPDF library (for Level 1 & 2 reports) --><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <!-- 3. Configure Tailwind Theme --><script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                },
+            },
+        };
+    </script>
+    
+    <!-- 4. Add Custom Styles --><style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Hide the default file input */
+        #file-upload-image, #file-upload-audio {
+            display: none;
+        }
+        /* Custom loader animation */
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Tab styles */
+        .tab-btn.active {
+            @apply bg-blue-600 text-white;
+        }
+        .tab-btn:not(.active) {
+            @apply bg-gray-200 text-gray-700 hover:bg-gray-300;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4">
+
+    <main class="bg-white w-full max-w-2xl p-6 sm:p-8 rounded-2xl shadow-xl">
+        
+        <!-- App Header --><header class="text-center mb-6">
+            <svg class="w-16 h-16 mx-auto text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <h1 class="text-3xl font-bold text-gray-800 mt-2">Cyberbullying Shield</h1>
+            <p class="text-gray-600 mt-1">Analyze screenshots, audio, and text for bullying.</p>
+        </header>
+
+        <!-- API Key Input --><section class="mb-6">
+            <label for="groq-api-key" class="block text-sm font-medium text-gray-700 mb-1">Groq API Key</label>
+            <input type="password" id="groq-api-key" placeholder="Enter your Groq API key here" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <p class="text-xs text-gray-500 mt-1">Your key is only used in your browser and is not stored.</p>
+        </section>
+
+        <!-- Tabbed Interface -->
+        <div class="mb-4 border-b border-gray-200">
+            <nav class="flex -mb-px" aria-label="Tabs">
+                <button id="tab-btn-image" class="tab-btn active w-1/3 py-3 px-1 text-center font-medium text-sm rounded-t-lg focus:outline-none">
+                    Screenshot
+                </button>
+                <button id="tab-btn-audio" class="tab-btn w-1/3 py-3 px-1 text-center font-medium text-sm rounded-t-lg focus:outline-none">
+                    Audio
+                </button>
+                <button id="tab-btn-text" class="tab-btn w-1/3 py-3 px-1 text-center font-medium text-sm rounded-t-lg focus:outline-none">
+                    Plain Text
+                </button>
+            </nav>
+        </div>
+
+        <!-- Tab Content -->
+        <div>
+            <!-- Screenshot Analyzer -->
+            <div id="tab-content-image">
+                <!-- File Upload Section --><section class="mb-6">
+                    <!-- This label acts as the visible button --><label for="file-upload-image" class="w-full text-center cursor-pointer bg-blue-500 text-white font-bold py-3 px-6 rounded-lg hover:bg-blue-600 transition duration-200 block">
+                        1. Upload Screenshot
+                    </label>
+                    <input type="file" id="file-upload-image" accept="image/*">
+                    
+                    <!-- Image Preview --><div id="image-preview-container" class="mt-4 hidden">
+                        <p class="text-sm font-medium text-gray-700 mb-2">Your Screenshot:</p>
+                        <img id="image-preview" src="" alt="Screenshot preview" class="w-full max-h-60 object-contain rounded-lg border border-gray-200 p-1">
+                    </div>
+                </section>
+
+                <!-- Analyze Button --><section class="mb-6">
+                    <button id="analyze-image-button" class="w-full bg-green-500 text-white font-bold py-3 px-6 rounded-lg hover:bg-green-600 transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                        2. Analyze Image
+                    </button>
+                </section>
+            </div>
+
+            <!-- Audio Analyzer -->
+            <div id="tab-content-audio" class="hidden">
+                <!-- Audio Upload Section -->
+                <section class="mb-6">
+                    <label for="file-upload-audio" class="w-full text-center cursor-pointer bg-blue-500 text-white font-bold py-3 px-6 rounded-lg hover:bg-blue-600 transition duration-200 block">
+                        1. Upload Audio File
+                    </label>
+                    <input type="file" id="file-upload-audio" accept="audio/*">
+                    <p id="audio-filename" class="text-sm text-gray-600 mt-2 text-center"></p>
+                </section>
+
+                <!-- Transcribe Button -->
+                <section class="mb-6">
+                    <button id="transcribe-audio-button" class="w-full bg-indigo-500 text-white font-bold py-3 px-6 rounded-lg hover:bg-indigo-600 transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                        2. Transcribe Audio
+                    </button>
+                </section>
+                
+                <!-- Transcription Output -->
+                <section id="transcription-container" class="mb-6 hidden">
+                    <label for="transcription-output" class="block text-sm font-medium text-gray-700 mb-1">Audio Transcription:</label>
+                    <textarea id="transcription-output" rows="6" class="w-full p-2 border border-gray-300 rounded-lg bg-gray-50" readonly></textarea>
+                </section>
+
+                <!-- Analyze Transcription Button -->
+                <section class="mb-6">
+                    <button id="analyze-transcription-button" class="w-full bg-green-500 text-white font-bold py-3 px-6 rounded-lg hover:bg-green-600 transition duration-200 hidden" disabled>
+                        3. Analyze Transcription
+                    </button>
+                </section>
+            </div>
+
+            <!-- Plain Text Analyzer -->
+            <div id="tab-content-text" class="hidden">
+                <!-- Text Input Section -->
+                <section class="mb-6">
+                    <label for="plain-text-input" class="block text-sm font-medium text-gray-700 mb-1">1. Paste Text to Analyze</label>
+                    <textarea id="plain-text-input" rows="8" class="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Paste a conversation or comments here..."></textarea>
+                </section>
+                
+                <!-- Analyze Text Button -->
+                <section class="mb-6">
+                    <button id="analyze-text-button" class="w-full bg-green-500 text-white font-bold py-3 px-6 rounded-lg hover:bg-green-600 transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                        2. Analyze Text
+                    </button>
+                </section>
+            </div>
+        </div>
+
+        <!-- Loading and Results Section --><section id="results-section">
+            
+            <!-- Loader --><div id="loader" class="flex-col items-center justify-center hidden">
+                <div class="loader mx-auto"></div>
+                <p id="loader-text" class="text-gray-600 mt-3 text-center">Analyzing... This may take a moment.</p>
+            </div>
+            
+            <!-- Error Message --><div id="error-message" class="hidden p-4 bg-red-50 border-l-4 border-red-500 rounded-md">
+                <h3 class="text-lg font-bold text-red-800">Error</h3>
+                <p id="error-text" class="text-red-700"></p>
+            </div>
+
+            <!-- Result: Level 0 (No Bullying) --><div id="result-level-0" class="hidden p-5 bg-green-50 border-l-4 border-green-500 rounded-md">
+                <h3 class="text-2xl font-bold text-green-800">All Clear! (Level 0)</h3>
+                <p class="text-gray-700 mt-2 font-medium"><strong>Analysis:</strong></p>
+                <p id="analysis-0" class="text-gray-600"></p>
+                <p class="text-gray-700 mt-4 font-medium"><strong>Recommendation:</strong></p>
+                <p id="recommendation-0" class="text-gray-600"></p>
+            </div>
+
+            <!-- Result: Level 1 (Mild Bullying) --><div id="result-level-1" class="hidden p-5 bg-yellow-50 border-l-4 border-yellow-500 rounded-md">
+                <h3 class="text-2xl font-bold text-yellow-800">Mild Bullying Detected (Level 1)</h3>
+                <p class="text-gray-700 mt-2 font-medium"><strong>Analysis:</strong></p>
+                <p id="analysis-1" class="text-gray-600"></p>
+                <p class="text-gray-700 mt-4 font-medium"><strong>What you can do:</strong></p>
+                <p id="recommendation-1" class="text-gray-600 whitespace-pre-wrap"></p>
+                <button id="download-pdf-button-1" class="mt-6 w-full bg-yellow-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-yellow-700 transition duration-200">
+                    Download PDF Report
+                </button>
+            </div>
+
+            <!-- Result: Level 2 (Severe Bullying) --><div id="result-level-2" class="hidden p-5 bg-red-50 border-l-4 border-red-500 rounded-md">
+                <h3 class="text-2xl font-bold text-red-800">Severe Bullying Detected (Level 2)</h3>
+                <p class="text-gray-700 mt-2 font-medium"><strong>Analysis:</strong></p>
+                <p id="analysis-2" class="text-gray-600"></p>
+                <p class="text-gray-700 mt-4 font-medium"><strong>What to do NOW:</strong></p>
+                <p id="recommendation-2" class="text-red-700 font-bold"></p>
+                <button id="download-pdf-button-2" class="mt-6 w-full bg-red-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-red-700 transition duration-200">
+                    Download PDF Evidence Report
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // --- DOM Element References ---
+        const groqApiKeyInput = document.getElementById('groq-api-key');
+        
+        // Tabs
+        const tabBtnImage = document.getElementById('tab-btn-image');
+        const tabBtnAudio = document.getElementById('tab-btn-audio');
+        const tabBtnText = document.getElementById('tab-btn-text');
+        
+        const tabContentImage = document.getElementById('tab-content-image');
+        const tabContentAudio = document.getElementById('tab-content-audio');
+        const tabContentText = document.getElementById('tab-content-text');
+
+        // Image/Screenshot
+        const fileUploadImage = document.getElementById('file-upload-image');
+        const analyzeImageButton = document.getElementById('analyze-image-button');
+        const imagePreviewContainer = document.getElementById('image-preview-container');
+        const imagePreview = document.getElementById('image-preview');
+        
+        // Audio
+        const fileUploadAudio = document.getElementById('file-upload-audio');
+        const audioFilename = document.getElementById('audio-filename');
+        const transcribeAudioButton = document.getElementById('transcribe-audio-button');
+        const transcriptionContainer = document.getElementById('transcription-container');
+        const transcriptionOutput = document.getElementById('transcription-output');
+        const analyzeTranscriptionButton = document.getElementById('analyze-transcription-button');
+
+        // Plain Text
+        const plainTextInput = document.getElementById('plain-text-input');
+        const analyzeTextButton = document.getElementById('analyze-text-button');
+
+        // Results & Common
+        const loader = document.getElementById('loader');
+        const loaderText = document.getElementById('loader-text');
+        const errorMessage = document.getElementById('error-message');
+        const errorText = document.getElementById('error-text');
+        
+        const resultLevel0 = document.getElementById('result-level-0');
+        const resultLevel1 = document.getElementById('result-level-1');
+        const resultLevel2 = document.getElementById('result-level-2');
+        
+        const downloadPdfButton1 = document.getElementById('download-pdf-button-1'); // For Level 1
+        const downloadPdfButton2 = document.getElementById('download-pdf-button-2'); // For Level 2
+
+        // --- Global State ---
+        let base64Image = null; // Will store the uploaded image
+        let currentAnalysisResult = null; // Stores the full JSON response from the LLM
+        let currentAudioFile = null; // Will store the uploaded audio file
+        let currentTranscriptionText = ""; // Will store the transcription
+        let currentTextEvidence = ""; // Store text for PDF
+        let activeAnalysisType = 'image'; // 'image', 'audio', or 'text'
+
+        // --- Event Listeners ---
+
+        // 1. Tab Switching
+        tabBtnImage.addEventListener('click', () => {
+            activeAnalysisType = 'image';
+            tabContentImage.classList.remove('hidden');
+            tabContentAudio.classList.add('hidden');
+            tabContentText.classList.add('hidden');
+            tabBtnImage.classList.add('active');
+            tabBtnAudio.classList.remove('active');
+            tabBtnText.classList.remove('active');
+            resetResultsView();
+        });
+
+        tabBtnAudio.addEventListener('click', () => {
+            activeAnalysisType = 'audio';
+            tabContentImage.classList.add('hidden');
+            tabContentAudio.classList.remove('hidden');
+            tabContentText.classList.add('hidden');
+            tabBtnImage.classList.remove('active');
+            tabBtnAudio.classList.add('active');
+            tabBtnText.classList.remove('active');
+            resetResultsView();
+        });
+
+        tabBtnText.addEventListener('click', () => {
+            activeAnalysisType = 'text';
+            tabContentImage.classList.add('hidden');
+            tabContentAudio.classList.add('hidden');
+            tabContentText.classList.remove('hidden');
+            tabBtnImage.classList.remove('active');
+            tabBtnAudio.classList.remove('active');
+            tabBtnText.classList.add('active');
+            resetResultsView();
+        });
+
+        // 2. Listen for image file upload
+        fileUploadImage.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (file) {
+                // Show image preview
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    imagePreview.src = e.target.result;
+                    imagePreviewContainer.classList.remove('hidden');
+                    
+                    // Store the base64 string
+                    base64Image = e.target.result;
+                    
+                    // Enable the analyze button
+                    analyzeImageButton.disabled = false;
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+ 
+        // 3. Listen for audio file upload
+        fileUploadAudio.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (file) {
+                currentAudioFile = file;
+                audioFilename.textContent = `File selected: ${file.name}`;
+                transcribeAudioButton.disabled = false;
+                transcriptionContainer.classList.add('hidden');
+                analyzeTranscriptionButton.classList.add('hidden');
+                analyzeTranscriptionButton.disabled = true;
+            }
+        });
+
+        // 4. Listen for plain text input
+        plainTextInput.addEventListener('input', () => {
+            analyzeTextButton.disabled = plainTextInput.value.trim().length === 0;
+        });
+
+        // 5. Listen for Analyze Button clicks
+        analyzeImageButton.addEventListener('click', handleScreenshotAnalysis);
+        transcribeAudioButton.addEventListener('click', transcribeAudio);
+        analyzeTranscriptionButton.addEventListener('click', analyzeTranscription);
+        analyzeTextButton.addEventListener('click', handleTextAnalysis);
+
+
+        // 6. Listen for PDF Download Buttons click
+        downloadPdfButton1.addEventListener('click', () => generatePDF(1));
+        downloadPdfButton2.addEventListener('click', () => generatePDF(2));
+
+
+        // --- Core Functions ---
+
+        /**
+         * Hides all result panels and the error message.
+         */
+        function resetResultsView() {
+            loader.classList.add('hidden');
+            errorMessage.classList.add('hidden');
+            resultLevel0.classList.add('hidden');
+            resultLevel1.classList.add('hidden');
+            resultLevel2.classList.add('hidden');
+        }
+        
+        /**
+         * Displays an error message to the user.
+         */
+        function showError(message) {
+            resetResultsView();
+            errorText.textContent = message;
+            errorMessage.classList.remove('hidden');
+        }
+
+        /**
+         * Step 1 (Screenshot): Handles the screenshot analysis workflow.
+         */
+        async function handleScreenshotAnalysis() {
+            const apiKey = groqApiKeyInput.value;
+ 
+            // --- 1. Validate Inputs ---
+            if (!apiKey) {
+                showError('Please enter your Groq API key.');
+                return;
+            }
+            if (!base64Image) {
+                showError('Please upload a screenshot file.');
+                return;
+            }
+
+            // --- 2. Set up UI for loading ---
+            resetResultsView();
+            loaderText.textContent = "Analyzing image... This may take a moment.";
+            loader.classList.remove('hidden');
+            analyzeImageButton.disabled = true;
+
+            // --- 3. Define the System and User Prompts ---
+            const systemPrompt = `You are an expert AI assistant named 'Cyberbullying Shield,' specializing in helping children and teens. Your task is to analyze screenshots of text conversations for cyberbullying. You must provide your analysis *only* in a specific JSON format. Do not add any other text, greetings, or explanations before or after the JSON object.
+
+Critically, when bullying is detected (severity 1 or 2), you MUST identify any explicit usernames or clear individuals mentioned in the screenshot who are committing the bullying. If no specific individual or username can be identified, leave the 'involved_parties' array empty.
+
+Your analysis and recommendation should be empathetic, supportive, and informative, providing clear guidance appropriate for the detected severity. They should be more detailed than just a sentence or two.`;
+
+            const userPromptForImage = `Analyze the attached screenshot for cyberbullying. Respond ONLY with a JSON object in the following format:
+{
+  "severity": <an integer: 0, 1, or 2>,
+  "analysis": "<Your detailed, empathetic analysis of the situation, suitable for a child/teen. This should be 2-4 sentences long.>",
+  "recommendation": "<Actionable, detailed advice for the user, presented as a paragraph or a bulleted list for severity 1. For severity 2, it's a direct instruction. This should be 2-4 sentences or 2-4 bullet points.>",
+  "evidence_text": "<A bulleted list of the specific mean or bullying comments, formatted as plain text with one comment per line. If severity is 0, this should be an empty string. Example: \"- You're so stupid!\\n- Nobody likes you.\">",
+  "involved_parties": [<An array of strings. Each string identifies a specific username or person identified as bullying. Empty array if none identifiable. Example: ["@bully_user", "John Smith"]>]
+}
+
+Here are the rules for each severity level:
+- severity 0: Use this if there is no cyberbullying or meanness. 'analysis' should be reassuring (e.g., "This looks like a normal and friendly conversation among peers, where everyone seems to be getting along and interacting positively."). 'recommendation' should be positive and encouraging (e.g., "Keep being a great friend and engaging in positive online interactions! It's wonderful to see such healthy communication."). 'evidence_text' and 'involved_parties' should be empty.
+- severity 1: Use this for mild to moderate cyberbullying (e.g., name-calling, exclusion, persistent teasing, gossiping). 'analysis' should validate their feelings (e.g., "I can see some comments here that are unkind, dismissive, or aimed at making someone feel bad. It's understandable if these comments are making you feel uncomfortable or upset."). 'recommendation' must be a detailed, non-confrontational list of steps (e.g., "1. Don't reply to the mean comments, as it might escalate the situation.\\n2. Consider blocking or muting the person(s) who are being unkind.\\n3. Talk to a friend, older sibling, or another trusted adult about what happened.\\n4. Remember, their words reflect on them, not on you. You are valuable."). 'evidence_text' should list the specific comments. 'involved_parties' should list identifiable bullies.
+- severity 2: Use this for severe, threatening, highly aggressive, harassing, or relentless cyberbullying. 'analysis' should be serious but calm (e.g., "The messages in this screenshot are very serious, threatening, and go beyond playful teasing. This is not your fault, and it's a situation that needs immediate attention."). 'recommendation' must be 'Immediately tell a parent, guardian, or teacher. This is serious, and you shouldn't handle it alone. They can help you take the next steps to ensure your safety and stop this behavior.' 'evidence_text' must be a clear, bulleted list of the exact severe quotes. 'involved_parties' should list identifiable bullies.`;
+
+            // --- 4. Construct the API Payload ---
+            const payload = {
+                model: "meta-llama/llama-4-maverick-17b-128e-instruct",
+                messages: [
+                    {
+                        role: "system",
+                        content: systemPrompt
+                    },
+                    {
+                        role: "user",
+                        content: [
+                            {
+                                type: "text",
+                                text: userPromptForImage
+                            },
+                            {
+                                type: "image_url",
+                                image_url: {
+                                    url: base64Image // Send the base64 string
+                                }
+                            }
+                        ]
+                    }
+                ],
+                max_tokens: 800, // Increased for more content
+                temperature: 0.1 // Low temperature for consistent, rule-following JSON
+            };
+            
+            // --- 5. Run the Analysis ---
+            runAnalysis(payload, apiKey);
+        }
+
+        /**
+         * Step 1 (Audio): Transcribes the audio file using Groq Whisper.
+         */
+        async function transcribeAudio() {
+            const apiKey = groqApiKeyInput.value;
+
+            if (!apiKey) {
+                showError('Please enter your Groq API key.');
+                return;
+            }
+            if (!currentAudioFile) {
+                showError('Please upload an audio file.');
+                return;
+            }
+
+            resetResultsView();
+            loaderText.textContent = "Transcribing audio... This may take a moment.";
+            loader.classList.remove('hidden');
+            transcribeAudioButton.disabled = true;
+            analyzeTranscriptionButton.classList.add('hidden');
+
+            const formData = new FormData();
+            formData.append('file', currentAudioFile);
+            formData.append('model', 'whisper-large-v3-turbo');
+
+            try {
+                const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${apiKey}`
+                    },
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    const errData = await response.json();
+                    throw new Error(errData.error.message || `HTTP error! status: ${response.status}`);
+                }
+
+                const data = await response.json();
+                currentTranscriptionText = data.text;
+                currentTextEvidence = data.text; // Store for PDF
+                transcriptionOutput.value = data.text;
+                transcriptionContainer.classList.remove('hidden');
+                analyzeTranscriptionButton.classList.remove('hidden');
+                analyzeTranscriptionButton.disabled = false;
+
+            } catch (error) {
+                console.error('Transcription Failed:', error);
+                showError(`Transcription failed: ${error.message}`);
+            } finally {
+                loader.classList.add('hidden');
+                transcribeAudioButton.disabled = false;
+            }
+        }
+        
+        /**
+         * Step 2 (Audio): Analyzes the transcription text.
+         */
+        async function analyzeTranscription() {
+            if (!currentTranscriptionText) {
+                showError('No transcription available to analyze.');
+                return;
+            }
+            // Use the generic text analysis function
+            handleTextAnalysis(currentTranscriptionText);
+        }
+
+        /**
+         * Step 1 (Text): Analyzes the pasted plain text.
+         * Can also be called by analyzeTranscription.
+         */
+        async function handleTextAnalysis(text) {
+            const apiKey = groqApiKeyInput.value;
+            let textToAnalyze;
+
+            // Check if text was passed as an argument (from audio) or if we need to get it (from text tab)
+            if (typeof text === 'string') {
+                textToAnalyze = text;
+            } else {
+                textToAnalyze = plainTextInput.value;
+                if (!textToAnalyze.trim()) {
+                    showError('Please paste some text to analyze.');
+                    return;
+                }
+                activeAnalysisType = 'text'; // Set type for PDF
+                currentTextEvidence = textToAnalyze; // Store for PDF
+            }
+
+            if (!apiKey) {
+                showError('Please enter your Groq API key.');
+                return;
+            }
+            
+            // --- 2. Set up UI for loading ---
+            resetResultsView();
+            loaderText.textContent = "Analyzing text...";
+            loader.classList.remove('hidden');
+            analyzeTranscriptionButton.disabled = true;
+            analyzeTextButton.disabled = true;
+
+            // --- 3. Define the System and User Prompts ---
+            const systemPrompt = `You are an expert AI assistant named 'Cyberbullying Shield,' specializing in helping children and teens. Your task is to analyze a *transcription* of a conversation for cyberbullying. You must provide your analysis *only* in a specific JSON format. Do not add any other text, greetings, or explanations before or after the JSON object.
+
+Critically, when bullying is detected (severity 1 or 2), you MUST identify any explicit speaker names or clear individuals mentioned in the transcription who are committing the bullying. If no specific individual or name can be identified, leave the 'involved_parties' array empty.
+
+Your analysis and recommendation should be empathetic, supportive, and informative, providing clear guidance appropriate for the detected severity. They should be more detailed than just a sentence or two.`;
+
+            const userPromptForText = `Analyze the following text for cyberbullying.
+            
+Text:
+"""
+${textToAnalyze}
+"""
+
+Respond ONLY with a JSON object in the following format:
+{
+  "severity": <an integer: 0, 1, or 2>,
+  "analysis": "<Your detailed, empathetic analysis of the situation, suitable for a child/teen. This should be 2-4 sentences long.>",
+  "recommendation": "<Actionable, detailed advice for the user, presented as a paragraph or a bulleted list for severity 1. For severity 2, it's a direct instruction. This should be 2-4 sentences or 2-4 bullet points.>",
+  "evidence_text": "<A bulleted list of the specific mean or bullying quotes from the text, formatted as plain text with one comment per line. If severity is 0, this should be an empty string. Example: \"- You're so stupid!\\n- Nobody likes you.\">",
+  "involved_parties": [<An array of strings. Each string identifies a specific speaker or person identified as bullying. Empty array if none identifiable. Example: ["Speaker 1", "John Smith"]>]
+}
+
+Here are the rules for each severity level:
+- severity 0: Use this if there is no cyberbullying or meanness. 'analysis' should be reassuring (e.g., "This sounds like a normal and friendly conversation among peers, where everyone seems to be getting along and interacting positively."). 'recommendation' should be positive and encouraging (e.g., "Keep being a great friend and engaging in positive online interactions! It's wonderful to see such healthy communication."). 'evidence_text' and 'involved_parties' should be empty.
+- severity 1: Use this for mild to moderate cyberbullying (e.g., name-calling, exclusion, persistent teasing, gossiping). 'analysis' should validate their feelings (e.g., "I can hear some comments in this conversation that are unkind, dismissive, or aimed at making someone feel bad. It's understandable if these comments are making you feel uncomfortable or upset."). 'recommendation' must be a detailed, non-confrontational list of steps (e.g., "1. Don't engage with the mean comments, as it might escalate the situation.\\n2. Consider leaving the call or muting the person(s) who are being unkind.\\n3. Talk to a friend, older sibling, or another trusted adult about what happened.\\n4. Remember, their words reflect on them, not on you. You are valuable."). 'evidence_text' should list the specific quotes. 'involved_parties' should list identifiable bullies.
+- severity 2: Use this for severe, threatening, highly aggressive, harassing, or relentless cyberbullying. 'analysis' should be serious but calm (e.g., "The words in this transcription are very serious, threatening, and go beyond playful teasing. This is not your fault, and it's a situation that needs immediate attention."). 'recommendation' must be 'Immediately tell a parent, guardian, or teacher. This is serious, and you shouldn't handle it alone. They can help you take the next steps to ensure your safety and stop this behavior.' 'evidence_text' must be a clear, bulleted list of the exact severe quotes. 'involved_parties' should list identifiable bullies.`;
+
+            // --- 4. Construct the API Payload ---
+            const payload = {
+                model: "meta-llama/llama-4-maverick-17b-128e-instruct",
+                messages: [
+                    {
+                        role: "system",
+                        content: systemPrompt
+                    },
+                    {
+                        role: "user",
+                        content: [
+                            {
+                                type: "text",
+                                text: userPromptForText
+                            }
+                            // No image_url for text analysis
+                        ]
+                    }
+                ],
+                max_tokens: 800, // Increased for more content
+                temperature: 0.1 // Low temperature for consistent, rule-following JSON
+            };
+
+            // --- 5. Run the Analysis ---
+            runAnalysis(payload, apiKey);
+        }
+
+        /**
+         * Generic function to run the analysis (Llama 4 call).
+         */
+        async function runAnalysis(payload, apiKey) {
+            try {
+                const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${apiKey}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errData = await response.json();
+                    throw new Error(errData.error.message || `HTTP error! status: ${response.status}`);
+                }
+
+                const data = await response.json();
+                const messageContent = data.choices[0].message.content;
+
+                // --- 6. Parse the LLM's JSON Response ---
+                // The LLM might sometimes add ```json ... ``` tags. Let's clean it.
+                const cleanedContent = messageContent.replace(/^```json\n?/, '').replace(/\n?```$/, '');
+                
+                let result;
+                try {
+                    result = JSON.parse(cleanedContent);
+                } catch (parseError) {
+                    console.error("Failed to parse LLM response:", cleanedContent);
+                    throw new Error("The AI's response was not in the correct format. Please try again.");
+                }
+                
+                // Store the result globally for PDF generation
+                currentAnalysisResult = result;
+
+                // --- 7. Display the Results ---
+                displayResults(result);
+
+            } catch (error) {
+                console.error('API Call Failed:', error);
+                showError(`Analysis failed: ${error.message}`);
+            } finally {
+                loader.classList.add('hidden');
+                analyzeImageButton.disabled = false;
+                analyzeTranscriptionButton.disabled = false;
+                analyzeTextButton.disabled = false;
+            }
+        }
+        
+        /**
+         * Displays the correct result card based on the JSON from the LLM.
+         */
+        function displayResults(result) {
+            resetResultsView();
+
+            if (result.severity === 0) {
+                // Level 0: All Clear
+                document.getElementById('analysis-0').textContent = result.analysis;
+                document.getElementById('recommendation-0').textContent = result.recommendation;
+                resultLevel0.classList.remove('hidden');
+                
+            } else if (result.severity === 1) {
+                // Level 1: Mild
+                document.getElementById('analysis-1').textContent = result.analysis;
+                document.getElementById('recommendation-1').textContent = result.recommendation;
+                resultLevel1.classList.remove('hidden');
+                
+            } else if (result.severity === 2) {
+                // Level 2: Severe
+                document.getElementById('analysis-2').textContent = result.analysis;
+                document.getElementById('recommendation-2').textContent = result.recommendation;
+                resultLevel2.classList.remove('hidden');
+            } else {
+                showError(`The AI returned an unknown severity level: ${result.severity}`);
+            }
+        }
+
+        /**
+         * Generates and downloads a PDF report using jsPDF based on the severity.
+         */
+        function generatePDF(severity) {
+            if (!currentAnalysisResult) {
+                showError("No analysis data available to generate a PDF.");
+                return;
+            }
+
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+
+                // Get data for the specific severity level
+                const analysisText = currentAnalysisResult.analysis;
+                const recommendationText = currentAnalysisResult.recommendation;
+                const evidenceText = currentAnalysisResult.evidence_text;
+                const involvedParties = currentAnalysisResult.involved_parties;
+
+                // --- PDF Header ---
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(18);
+                let reportTitle = "";
+                if (severity === 1) {
+                    reportTitle = "Cyberbullying Incident Report (Mild)";
+                } else if (severity === 2) {
+                    reportTitle = "Cyberbullying Evidence Report (Severe)";
+                }
+                doc.text(reportTitle, 105, 20, { align: 'center' });
+
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(10);
+                doc.text(`Report Generated: ${new Date().toLocaleString()}`, 105, 28, { align: 'center' });
+
+                // --- AI Analysis Section ---
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(14);
+                doc.text("AI Analysis", 20, 45);
+                
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(11);
+                const splitAnalysis = doc.splitTextToSize(analysisText, 170);
+                doc.text(splitAnalysis, 20, 52);
+                
+                // --- Recommendation Section ---
+                let currentY = 65 + (splitAnalysis.length * 5); // Adjust Y based on analysis length
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(12);
+                doc.text("Recommendation:", 20, currentY); 
+                
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(11);
+                currentY += 7;
+                if (severity === 2) {
+                    doc.setTextColor(220, 53, 69); // Red color for severe recommendation
+                }
+                const splitRecommendation = doc.splitTextToSize(recommendationText, 170);
+                doc.text(splitRecommendation, 20, currentY);
+                doc.setTextColor(0, 0, 0); // Reset color
+                currentY += (splitRecommendation.length * 5) + 8;
+
+                // --- Involved Parties Section ---
+                if (involvedParties && involvedParties.length > 0) {
+                    doc.setFont("helvetica", "bold");
+                    doc.setFontSize(14);
+                    doc.text("Involved Parties (Potential Bullies)", 20, currentY);
+                    currentY += 7;
+                    
+                    doc.setFont("helvetica", "normal");
+                    doc.setFontSize(11);
+                    for (const party of involvedParties) {
+                        doc.text(`- ${party}`, 20, currentY);
+                        currentY += 5;
+                    }
+                    currentY += 5; // Extra space
+                }
+
+
+// --- Evidence Section ---
+doc.setFont("helvetica", "bold");
+doc.setFontSize(14);
+doc.text("Identified Comments/Evidence", 20, currentY);
+currentY += 7;
+
+doc.setFont("helvetica", "normal");
+doc.setFontSize(11);
+
+// Fix: Ensure evidenceText is always a string
+let evidenceContent = "";
+if (Array.isArray(evidenceText)) {
+    evidenceContent = evidenceText.join('\n');
+} else if (typeof evidenceText === "object" && evidenceText !== null) {
+    evidenceContent = JSON.stringify(evidenceText, null, 2);
+} else if (typeof evidenceText === "string") {
+    evidenceContent = evidenceText;
+} else {
+    evidenceContent = "";
+}
+
+const evidenceLines = evidenceContent.split('\n').filter(line => line.trim() !== '');
+if (evidenceLines.length > 0) {
+    for (const line of evidenceLines) {
+        const splitLine = doc.splitTextToSize(line, 170);
+        doc.text(splitLine, 20, currentY);
+        currentY += (splitLine.length * 5) + 2;
+    }
+} else {
+    doc.text("No specific bullying comments identified in this report level.", 20, currentY);
+    currentY += 10;
+}
+
+                // --- Screenshot/Transcription Evidence Section ---
+                doc.addPage();
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(16);
+                
+                if (activeAnalysisType === 'image') {
+                    doc.text("Original Screenshot", 105, 20, { align: 'center' });
+                    
+                    // Add the image
+                    const imgType = base64Image.split(';')[0].split('/')[1].toUpperCase();
+                    doc.addImage(base64Image, imgType, 15, 30, 180, 0); // width=180, height=auto
+                } else if (activeAnalysisType === 'audio' || activeAnalysisType === 'text') {
+                    doc.text("Original Text Evidence (from Audio/Text)", 105, 20, { align: 'center' });
+                    
+                    doc.setFont("helvetica", "normal");
+                    doc.setFontSize(10);
+                    const splitEvidenceText = doc.splitTextToSize(currentTextEvidence, 170);
+                    doc.text(splitEvidenceText, 20, 30);
+                }
+
+                // --- Save the PDF ---
+                const filename = severity === 1 ? "Cyberbullying_Incident_Report_Mild.pdf" : "Cyberbullying_Evidence_Report_Severe.pdf";
+                doc.save(filename);
+
+            } catch (error) {
+                console.error("Failed to generate PDF:", error);
+                showError(`Could not generate PDF: ${error.message}`);
+            }
+        }
+
+    </script>
+</body>
+</html>
+
